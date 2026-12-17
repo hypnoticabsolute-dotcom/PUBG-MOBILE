@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D Shooter</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #0b1020; font-family: Arial, sans-serif; color: #fff; }
+    #game canvas { display: block; }
+    #hud { position: fixed; inset: 0; pointer-events: none; }
+    #scorebox { position: absolute; top: 16px; left: 20px; font-size: 22px; font-weight: bold; text-shadow: 0 0 6px #000; }
+    #hpwrap { position: absolute; bottom: 20px; left: 20px; width: 220px; height: 18px; background: rgba(255, 255, 255, .15); border-radius: 9px; overflow: hidden; }
+    #hpbar { height: 100%; width: 100%; background: #35d07f; transition: width .1s; }
+    #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); }
+    #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; }
+    #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px; }
+    #crosshair::after { top: 50%; left: 0; height: 2px; width: 100%; margin-top: -1px; }
+    #crosshair.hit::before, #crosshair.hit::after { background: #ff4444; }
+    #drophint { display: none; position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); padding: 8px 16px; border-radius: 10px; background: rgba(0,0,0,0.55); color: #fff; font-weight: 700; font-size: 18px; }
+    #drophint.show { display: block; }
+    #loothint { display: none; position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); padding: 8px 16px; border-radius: 10px; background: rgba(0,0,0,0.55); color: #ffd24a; font-weight: 700; font-size: 18px; }
+    #loothint.show { display: block; }
+    #minimap { position: absolute; top: 52px; left: 20px; width: 160px; height: 160px; border-radius: 12px; border: 2px solid rgba(255,255,255,.35); background: rgba(10,30,15,.75); }
+    #crosshair.ads::before { height: 40%; top: 30%; }
+    #crosshair.ads::after { width: 40%; left: 30%; }
+    #alivebox { position: absolute; top: 16px; right: 20px; font-size: 22px; font-weight: bold; text-shadow: 0 0 6px #000; }
+    #fps { position: absolute; top: 220px; left: 20px; font-size: 15px; font-weight: bold; color: #9fe8ff; text-shadow: 0 0 6px #000; }
+    #alivebox span { color: #35d07f; }
+    #zonebox { position: absolute; top: 46px; right: 20px; font-size: 16px; text-shadow: 0 0 6px #000; color: #b8c7dd; }
+    #zonewarn { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); font-size: 24px; font-weight: bold; color: #ff5252; text-shadow: 0 0 10px #000; display: none; }
+    #zonewarn.show { display: block; }
+    #ammobox { position: absolute; bottom: 20px; right: 24px; font-size: 22px; font-weight: bold; text-shadow: 0 0 6px #000; }
+    #ammo { color: #ffd24a; }
+    #ammobox.reload { color: #ff6b6b; }
+    #ammobox.low #ammo { color: #ff4d4d; }
+    #damage { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; box-shadow: inset 0 0 160px 40px rgba(220, 20, 20, .85); }
+    /* Killfeed: o'ng tomonda kim kimni o'ldirgani ro'yxati */
+    #killfeed { position: absolute; top: 78px; right: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+    .kf { padding: 5px 11px; border-radius: 8px; background: rgba(0, 0, 0, .5); font-size: 15px; font-weight: 700; text-shadow: 0 0 4px #000; animation: kfin .25s ease-out; transition: opacity .5s; white-space: nowrap; }
+    .kf.out { opacity: 0; }
+    .kf .me { color: #ffd24a; }
+    .kf .bot { color: #ff8a8a; }
+    .kf .zone { color: #4db8ff; }
+    .kf .ico { margin: 0 6px; display: inline-block; }
+    .kf .ico.gun { transform: scaleX(-1); } /* qurol emoji o'ng tomonga qaraydi */
+    @keyframes kfin { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+    /* Spectator: o'lganimizdan keyin botni kuzatish paneli (pastda o'rtada) */
+    #specbar { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-radius: 10px; background: rgba(0, 0, 0, .6); font-size: 16px; font-weight: 700; white-space: nowrap; text-shadow: 0 0 4px #000; }
+    #specbar.hidden { display: none; }
+    #specbar .specsep { color: #b8c7dd; font-size: 14px; font-weight: 400; }
+    #specbtn { pointer-events: auto; cursor: pointer; border: none; border-radius: 8px; padding: 6px 14px; background: #35d07f; color: #04200f; font-weight: bold; }
+    #specbtn:hover { background: #4be095; }
+    /* O'lgan o'yinchida sog'liq, o'q, nishon kabi HUD yashiriladi */
+    #hud.dead #hpwrap, #hud.dead #ammobox, #hud.dead #crosshair, #hud.dead #loothint, #hud.dead #drophint, #hud.dead #zonewarn { display: none; }
+    #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(5, 10, 25, .82); text-align: center; padding: 20px; }
+    #overlay.hidden { display: none; }
+    h1 { font-size: 40px; letter-spacing: 2px; }
+    p { color: #b8c7dd; line-height: 1.6; }
+    #start { pointer-events: auto; cursor: pointer; font-size: 20px; padding: 12px 34px; border: none; border-radius: 10px; background: #35d07f; color: #04200f; font-weight: bold; }
+    #start:hover { background: #4be095; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+
+  <div id="hud">
+    <div id="scorebox">Ball: <span id="score">0</span></div>
+    <div id="alivebox">Tirik: <span id="alive">100</span></div>
+    <div id="zonebox">Zona: <span id="zonetimer">30</span>s</div>
+    <div id="zonewarn">ZONADAN CHIQDING! ZONA ICHIGA QAYT!</div>
+    <div id="killfeed"></div>
+    <div id="drophint">SPACE — parashyutni ochish</div>
+    <div id="loothint">F — olish</div>
+    <canvas id="minimap" width="160" height="160"></canvas>
+    <div id="fps">FPS: 0</div>
+    <div id="hpwrap"><div id="hpbar"></div></div>
+    <div id="ammobox">O'q: <span id="ammo">30 / 60</span></div>
+    <div id="crosshair"></div>
+    <div id="damage"></div>
+    <div id="specbar" class="hidden">
+      <span>👁 Kuzatish: <span id="specname">—</span> (<span id="specmode">3-shaxs</span>)</span>
+      <span class="specsep">V — 1/3-shaxs · B — boshqa bot</span>
+      <button id="specbtn">Yana o'ynash</button>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1 id="title">BATTLE ROYALE</h1>
+    <p id="tip">
+      WASD — yurish &middot; Sichqoncha — qarash &middot; Chap klikni bosib turish — avtomatik otish<br>
+      F — samolyotdan sakrash / yerdan o'q-dori olish<br>
+      Space — sakrash / parashyut &middot; R — qayta o'qish &middot; V — 1-shaxs / 3-shaxs<br>
+      C — cho'kkalash &middot; Z — yotish &middot; Q/E — peek (yon tomonga egilish)<br>
+      O'ng klik — nishan olish (ADS)<br>
+      BATTLE ROYALE: 100 o'yinchi ichida oxirgi tirik qolganing sen bo'lsan!<br>
+      O'lsang seni o'ldirgan botni kuzatasiz: V — 1/3-shaxs, B — boshqa bot.<br>
+      Ko'k zona vaqt o'tib kichrayadi. Zonadan tashqarida qolsang, sog'lig'ing kamayadi.
+    </p>
+    <button id="start">Boshlash</button>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+  <script src="fx.js"></script>
+  <script src="textures.js"></script>
+  <script src="textures2.js"></script>
+  <script src="models.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
